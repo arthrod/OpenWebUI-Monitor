@@ -71,7 +71,7 @@ class Filter:
                 "user": user_dict,
                 "body": body_dict
             }
-            response = requests.post(post_url, headers=headers, json=request_data)
+            response = requests.post(post_url, headers=headers, json=request_data, timeout=60)
 
             if response.status_code == 401:
                 return body
@@ -122,7 +122,7 @@ class Filter:
                 "user": user_dict,
                 "body": body_modify
             }
-            response = requests.post(post_url, headers=headers, json=request_data)
+            response = requests.post(post_url, headers=headers, json=request_data, timeout=60)
 
 
             if response.status_code == 401:
