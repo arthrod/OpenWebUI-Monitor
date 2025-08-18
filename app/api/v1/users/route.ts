@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { query } from "@/lib/db/client";
-import { ensureUserTableExists } from "@/lib/db/users";
+import { ensureUserTableExists, renewAndExpireUser } from "@/lib/db/users";
 import { verifyApiToken } from "@/lib/auth";
 
 export async function GET(req: NextRequest) {
@@ -41,9 +41,9 @@ export async function GET(req: NextRequest) {
     const total = parseInt(countResult.rows[0].count);
 
     const result = await query(
-      `SELECT id, email, name, role, balance, deleted, created_at 
-       FROM users 
-       ${whereClause} 
+      `SELECT id, email, name, role, balance, deleted, created_at, budget_duration, last_renewed_at, expires_at
+       FROM users
+       ${whereClause}
        ${
          sortField
            ? `ORDER BY ${sortField} ${sortOrder === "descend" ? "DESC" : "ASC"}`
@@ -53,8 +53,15 @@ export async function GET(req: NextRequest) {
       [...params, pageSize, (page - 1) * pageSize]
     );
 
+    const users = await Promise.all(
+      result.rows.map(async (row) => {
+        const updated = await renewAndExpireUser(row.id);
+        return { ...row, ...updated };
+      })
+    );
+
     return NextResponse.json({
-      users: result.rows,
+      users,
       total,
       page,
       pageSize,

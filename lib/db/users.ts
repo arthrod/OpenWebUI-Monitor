@@ -6,6 +6,9 @@ export interface User {
   name: string;
   role: string;
   balance: number;
+  budget_duration?: string | null;
+  last_renewed_at?: Date | null;
+  expires_at?: Date | null;
 }
 
 export async function ensureUserTableExists() {
@@ -23,30 +26,44 @@ export async function ensureUserTableExists() {
     `);
 
     const columnExists = await query(`
-      SELECT EXISTS (
-        SELECT FROM information_schema.columns 
-        WHERE table_name = 'users' AND column_name = 'created_at'
-      );
+      SELECT column_name FROM information_schema.columns
+      WHERE table_name = 'users';
     `);
 
-    if (!columnExists.rows[0].exists) {
+    const existingColumns = columnExists.rows.map((row: any) => row.column_name);
+
+    if (!existingColumns.includes('created_at')) {
       await query(`
-        ALTER TABLE users 
+        ALTER TABLE users
           ADD COLUMN created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
       `);
     }
 
-    const deletedColumnExists = await query(`
-      SELECT EXISTS (
-        SELECT FROM information_schema.columns 
-        WHERE table_name = 'users' AND column_name = 'deleted'
-      );
-    `);
-
-    if (!deletedColumnExists.rows[0].exists) {
+    if (!existingColumns.includes('deleted')) {
       await query(`
-        ALTER TABLE users 
+        ALTER TABLE users
           ADD COLUMN deleted BOOLEAN DEFAULT FALSE;
+      `);
+    }
+
+    if (!existingColumns.includes('budget_duration')) {
+      await query(`
+        ALTER TABLE users
+          ADD COLUMN budget_duration TEXT;
+      `);
+    }
+
+    if (!existingColumns.includes('last_renewed_at')) {
+      await query(`
+        ALTER TABLE users
+          ADD COLUMN last_renewed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP;
+      `);
+    }
+
+    if (!existingColumns.includes('expires_at')) {
+      await query(`
+        ALTER TABLE users
+          ADD COLUMN expires_at TIMESTAMP WITH TIME ZONE;
       `);
     }
   } else {
@@ -58,7 +75,10 @@ export async function ensureUserTableExists() {
         role TEXT NOT NULL,
         balance DECIMAL(16,4) NOT NULL,
         created_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
-        deleted BOOLEAN DEFAULT FALSE
+        deleted BOOLEAN DEFAULT FALSE,
+        budget_duration TEXT,
+        last_renewed_at TIMESTAMP WITH TIME ZONE DEFAULT CURRENT_TIMESTAMP,
+        expires_at TIMESTAMP WITH TIME ZONE
       );
     `);
 
@@ -85,7 +105,9 @@ export async function getOrCreateUser(userData: any) {
     ]
   );
 
-  return result.rows[0];
+  const user = result.rows[0];
+  await renewAndExpireUser(user.id);
+  return user;
 }
 
 export async function updateUserBalance(
@@ -115,6 +137,60 @@ export async function updateUserBalance(
   }
 
   return Number(result.rows[0].balance);
+}
+
+export async function renewAndExpireUser(userId: string) {
+  await ensureUserTableExists();
+  const now = new Date();
+  let result = await query(
+    `SELECT balance, budget_duration, last_renewed_at, expires_at FROM users WHERE id = $1`,
+    [userId]
+  );
+  if (result.rows.length === 0) return null;
+  const user = result.rows[0];
+
+  if (user.expires_at && now > user.expires_at) {
+    await query(
+      `UPDATE users SET balance = 0, expires_at = NULL WHERE id = $1`,
+      [userId]
+    );
+  }
+
+  if (user.budget_duration) {
+    const last = user.last_renewed_at ? new Date(user.last_renewed_at) : new Date();
+    let next = new Date(last);
+    switch (user.budget_duration) {
+      case 'day':
+        next.setDate(next.getDate() + 1);
+        break;
+      case 'week':
+        next.setDate(next.getDate() + 7);
+        break;
+      case 'month':
+        next.setMonth(next.getMonth() + 1);
+        break;
+    }
+    if (now >= next) {
+      await query(
+        `UPDATE users SET balance = $2, last_renewed_at = $3 WHERE id = $1`,
+        [userId, process.env.INIT_BALANCE || '0', now]
+      );
+    }
+  }
+
+  result = await query(
+    `SELECT balance, budget_duration, last_renewed_at, expires_at FROM users WHERE id = $1`,
+    [userId]
+  );
+  return result.rows[0];
+}
+
+export async function manualRenewUserBalance(userId: string) {
+  const now = new Date();
+  await query(
+    `UPDATE users SET balance = $2, last_renewed_at = $3 WHERE id = $1`,
+    [userId, process.env.INIT_BALANCE || '0', now]
+  );
 }
 
 async function ensureDeletedColumnExists() {
@@ -204,7 +280,7 @@ export async function getUsers({
   queryParams.push(pageSize, offset);
   const result = await query(
     `
-    SELECT id, email, name, role, balance, deleted
+    SELECT id, email, name, role, balance, deleted, budget_duration, last_renewed_at, expires_at
       FROM users
       WHERE ${whereClause}
       ORDER BY ${orderClause}
@@ -224,7 +300,7 @@ export async function getAllUsers(includeDeleted: boolean = false) {
     : "WHERE (deleted = FALSE OR deleted IS NULL)";
 
   const result = await query(`
-    SELECT id, email, name, role, balance, deleted
+    SELECT id, email, name, role, balance, deleted, budget_duration, last_renewed_at, expires_at
       FROM users
       ${whereClause}
       ORDER BY created_at DESC

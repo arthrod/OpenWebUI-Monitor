@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
-import { Table, Input, message, Modal } from "antd";
+import { Table, Input, message, Modal, Select } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import {
   Dialog,
@@ -20,7 +20,7 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Trash2, Search, X, Unlock, Lock } from "lucide-react";
+import { Trash2, Search, X, Unlock, Lock, RotateCcw } from "lucide-react";
 import { EditableCell } from "@/components/editable-cell";
 import { motion, AnimatePresence } from "framer-motion";
 import { createPortal } from "react-dom";
@@ -33,6 +33,7 @@ interface User {
   role: string;
   balance: number;
   deleted: boolean;
+  budget_duration?: string | null;
 }
 
 interface TFunction {
@@ -413,6 +414,67 @@ export default function UsersPage() {
     }
   };
 
+  const handleUpdateBudgetDuration = async (
+    userId: string,
+    duration: string
+  ) => {
+    try {
+      const token = localStorage.getItem("access_token");
+      if (!token) throw new Error(t("auth.unauthorized"));
+      const res = await fetch(`/api/v1/users/${userId}/balance`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ budgetDuration: duration || null }),
+      });
+      if (!res.ok) {
+        const data = await res.json();
+        throw new Error(data.error);
+      }
+      setUsers(
+        users.map((u) =>
+          u.id === userId ? { ...u, budget_duration: duration || null } : u
+        )
+      );
+      toast.success(t("users.message.updateBudget.success"));
+    } catch (err) {
+      toast.error(
+        err instanceof Error
+          ? err.message
+          : t("users.message.updateBudget.error")
+      );
+    }
+  };
+
+  const handleManualRenew = async (userId: string) => {
+    try {
+      const token = localStorage.getItem("access_token");
+      if (!token) throw new Error(t("auth.unauthorized"));
+      const res = await fetch(`/api/v1/users/${userId}/balance`, {
+        method: "PUT",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({ manualRenew: true }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error);
+      setUsers(
+        users.map((u) =>
+          u.id === userId ? { ...u, balance: data.balance } : u
+        )
+      );
+      toast.success(t("users.message.renew.success"));
+    } catch (err) {
+      toast.error(
+        err instanceof Error ? err.message : t("users.message.renew.error")
+      );
+    }
+  };
+
   const handleDeleteUser = async () => {
     if (!userToDelete) return;
 
@@ -585,7 +647,7 @@ export default function UsersPage() {
       {
         title: t("users.userInfo"),
         key: "userInfo",
-        width: "65%",
+        width: "45%",
         render: (_, record) => (
           <div
             className="flex items-center gap-4 cursor-pointer py-1"
@@ -614,7 +676,7 @@ export default function UsersPage() {
         title: t("users.balance"),
         dataIndex: "balance",
         key: "balance",
-        width: "35%",
+        width: "20%",
         align: "left",
         sorter: {
           compare: (a, b) => a.balance - b.balance,
@@ -645,17 +707,54 @@ export default function UsersPage() {
         },
       },
       {
+        title: t("users.budgetDuration"),
+        dataIndex: "budget_duration",
+        key: "budget_duration",
+        width: "20%",
+        render: (value: string | null, record) => (
+          <Select
+            value={value || undefined}
+            onClick={(e) => e.stopPropagation()}
+            style={{ width: "100%" }}
+            onChange={(val) => handleUpdateBudgetDuration(record.id, val)}
+          >
+            <Select.Option value="">
+              {t("users.duration.none")}
+            </Select.Option>
+            <Select.Option value="day">
+              {t("users.duration.day")}
+            </Select.Option>
+            <Select.Option value="week">
+              {t("users.duration.week")}
+            </Select.Option>
+            <Select.Option value="month">
+              {t("users.duration.month")}
+            </Select.Option>
+          </Select>
+        ),
+      },
+      {
         title: t("users.actions"),
         key: "actions",
-        width: "48px",
+        width: "80px",
         align: "center",
         render: (_, record) => (
-          <button
-            onClick={(e) => {
-              e.stopPropagation();
-              setUserToDelete(record);
-            }}
-            className={`
+          <div className="flex items-center justify-center gap-2">
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                handleManualRenew(record.id);
+              }}
+              className="p-2 rounded-md transition-colors text-muted-foreground/60 hover:text-muted-foreground hover:bg-muted/40"
+            >
+              <RotateCcw className="w-4 h-4" />
+            </button>
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setUserToDelete(record);
+              }}
+              className={`
               p-2
               rounded-md
               transition-colors
@@ -665,37 +764,38 @@ export default function UsersPage() {
                   : "text-muted-foreground/60 hover:text-muted-foreground hover:bg-muted/40"
               }
             `}
-          >
-            {record.deleted ? (
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M12 15l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"
-                />
-              </svg>
-            ) : (
-              <svg
-                className="w-4 h-4"
-                fill="none"
-                stroke="currentColor"
-                viewBox="0 0 24 24"
-              >
-                <path
-                  strokeLinecap="round"
-                  strokeLinejoin="round"
-                  strokeWidth={2}
-                  d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"
-                />
-              </svg>
-            )}
-          </button>
+            >
+              {record.deleted ? (
+                <svg
+                  className="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M12 15l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2M3 4h18M4 4h16v12a1 1 0 01-1 1H5a1 1 0 01-1-1V4z"
+                  />
+                </svg>
+              ) : (
+                <svg
+                  className="w-4 h-4"
+                  fill="none"
+                  stroke="currentColor"
+                  viewBox="0 0 24 24"
+                >
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    strokeWidth={2}
+                    d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"
+                  />
+                </svg>
+              )}
+            </button>
+          </div>
         ),
       },
     ];

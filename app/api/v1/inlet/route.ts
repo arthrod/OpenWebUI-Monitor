@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getOrCreateUser } from "@/lib/db/users";
+import { getOrCreateUser, renewAndExpireUser } from "@/lib/db/users";
 import { query } from "@/lib/db/client";
 import { getModelInletCost } from "@/lib/utils/inlet-cost";
 
@@ -7,6 +7,7 @@ export async function POST(req: Request) {
   try {
     const data = await req.json();
     const user = await getOrCreateUser(data.user);
+    await renewAndExpireUser(user.id);
     const modelId = data.body?.model;
 
     if (user.deleted) {
