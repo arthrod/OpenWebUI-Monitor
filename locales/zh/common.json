@@ -145,6 +145,13 @@
     "description": "管理所有用户的账户信息和余额。您可以查看用户详情、调整余额或将用户加入黑名单。",
     "userInfo": "用户信息",
     "balance": "余额",
+    "budgetDuration": "预算周期",
+    "duration": {
+      "none": "无",
+      "day": "1天",
+      "week": "1周",
+      "month": "1月"
+    },
     "id": "ID",
     "name": "姓名",
     "email": "邮箱",
@@ -155,6 +162,14 @@
       "updateBalance": {
         "success": "余额更新成功",
         "error": "更新余额失败"
+      },
+      "updateBudget": {
+        "success": "预算周期更新成功",
+        "error": "更新预算周期失败"
+      },
+      "renew": {
+        "success": "余额已重置",
+        "error": "重置余额失败"
       },
       "fetchUsersError": "获取用户列表失败",
       "invalidNumber": "请输入有效的数字",

@@ -4,6 +4,7 @@ import { Pool, PoolClient } from "pg";
 import { createClient } from "@vercel/postgres";
 import { query, getClient } from "@/lib/db/client";
 import { getModelInletCost } from "@/lib/utils/inlet-cost";
+import { renewAndExpireUser } from "@/lib/db/users";
 
 const isVercel = process.env.VERCEL === "1";
 
@@ -74,6 +75,8 @@ export async function POST(req: Request) {
     const modelId = data.body.model;
     const userId = data.user.id;
     const userName = data.user.name || "Unknown User";
+
+    await renewAndExpireUser(userId);
 
     await query("BEGIN");
 

@@ -1,6 +1,7 @@
 import { query } from "@/lib/db/client";
 import { NextResponse } from "next/server";
 import { verifyApiToken } from "@/lib/auth";
+import { manualRenewUserBalance } from "@/lib/db/users";
 
 export async function PUT(
   req: Request,
@@ -12,25 +13,46 @@ export async function PUT(
   }
 
   try {
-    const { balance } = await req.json();
+    const body = await req.json();
+    const { balance, budgetDuration, expiresAt, manualRenew } = body;
     const userId = params.id;
 
-    console.log(`Updating balance for user ${userId} to ${balance}`);
+    let setClauses: string[] = [];
+    const values: any[] = [];
+    let idx = 1;
 
-    if (typeof balance !== "number") {
-      return NextResponse.json(
-        { error: "Balance must be a number" },
-        { status: 400 }
-      );
+    if (manualRenew) {
+      await manualRenewUserBalance(userId);
     }
 
-    const result = await query(
-      `UPDATE users
-       SET balance = $1
-       WHERE id = $2
-       RETURNING id, email, balance`,
-      [balance, userId]
-    );
+    if (typeof balance === "number") {
+      setClauses.push(`balance = $${idx++}`);
+      values.push(balance);
+    }
+
+    if (budgetDuration !== undefined) {
+      setClauses.push(`budget_duration = $${idx++}`);
+      values.push(budgetDuration || null);
+    }
+
+    if (expiresAt !== undefined) {
+      setClauses.push(`expires_at = $${idx++}`);
+      values.push(expiresAt ? new Date(expiresAt) : null);
+    }
+
+    let result;
+    if (setClauses.length > 0) {
+      values.push(userId);
+      result = await query(
+        `UPDATE users SET ${setClauses.join(", ")} WHERE id = $${idx} RETURNING id, email, balance, budget_duration, last_renewed_at, expires_at`,
+        values
+      );
+    } else {
+      result = await query(
+        `SELECT id, email, balance, budget_duration, last_renewed_at, expires_at FROM users WHERE id = $1`,
+        [userId]
+      );
+    }
 
     console.log(`Update result:`, result);
 

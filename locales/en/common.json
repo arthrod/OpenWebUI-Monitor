@@ -145,6 +145,13 @@
     "description": "Manage user accounts and balances. You can view user details, adjust balances, or blacklist users.",
     "userInfo": "User Info",
     "balance": "Balance",
+    "budgetDuration": "Budget Duration",
+    "duration": {
+      "none": "None",
+      "day": "1 day",
+      "week": "1 week",
+      "month": "1 month"
+    },
     "id": "ID",
     "name": "Name",
     "email": "Email",
@@ -155,6 +162,14 @@
       "updateBalance": {
         "success": "Balance updated successfully",
         "error": "Failed to update balance"
+      },
+      "updateBudget": {
+        "success": "Budget duration updated",
+        "error": "Failed to update budget duration"
+      },
+      "renew": {
+        "success": "Balance renewed",
+        "error": "Failed to renew balance"
       },
       "fetchUsersError": "Failed to fetch user list",
       "invalidNumber": "Please enter a valid number",
