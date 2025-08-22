@@ -15,11 +15,8 @@ services:
       db:
         condition: service_healthy
     restart: always
-
   db:
-    profiles:
-      - ${POSTGRES_HOST:+never}
-      - ${POSTGRES_HOST:-default}
+    # REMOVED profiles section - this was causing the issue
     image: postgres:15-alpine
     expose:
       - "5432"
@@ -35,6 +32,5 @@ services:
       timeout: 5s
       retries: 5
     restart: always
-
 volumes:
   postgres_data:
